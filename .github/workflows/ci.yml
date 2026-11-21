@@ -1,4 +1,4 @@
-﻿name: ci
+name: ci
 on:
   push:
     branches: [main]
@@ -15,4 +15,29 @@ jobs:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
       - run: ruff check src tests
-      - run: pytest -q tests --ignore=tests/test_evaluacion.py
+      - name: Pruebas unitarias y recuperacion
+        env:
+          DEEPEVAL_TELEMETRY_OPT_OUT: "1"
+        run: pytest -q tests --ignore=tests/test_evaluacion.py
+
+  deepeval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e ".[dev]"
+      - name: DeepEval con Groq
+        env:
+          DEEPEVAL_TELEMETRY_OPT_OUT: "1"
+          RUN_DEEPEVAL: "1"
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENAI_BASE_URL: https://api.groq.com/openai/v1
+        run: |
+          if [ -z "$GROQ_API_KEY" ]; then
+            echo "Falta secrets.GROQ_API_KEY"
+            exit 1
+          fi
+          pytest -q tests/test_evaluacion.py

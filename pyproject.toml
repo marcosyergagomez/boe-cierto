@@ -23,7 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 local-embed = ["sentence-transformers>=3"]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "deepeval>=1.4", "click>=8.0,<8.4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
