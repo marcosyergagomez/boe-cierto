@@ -137,7 +137,7 @@ Con el sumario del `20240529` (12 disposiciones) y la pregunta «Asuntos exterio
 
 ### DeepEval (CI)
 
-Job `deepeval` en GitHub Actions: alucinación + relevancia sobre una respuesta anclada al contexto, y un segundo caso que inventa plazo/presupuesto. Usa Groq como juez (`llama-3.1-8b-instant`) vía endpoint compatible con OpenAI. Local:
+Job `deepeval` en GitHub Actions: fidelidad + relevancia sobre una respuesta anclada al contexto, y un `GEval` que debe tumbar una invención de plazo/presupuesto. Usa Groq como juez (`openai/gpt-oss-120b`) vía endpoint compatible con OpenAI. Local:
 
 ```powershell
 $env:RUN_DEEPEVAL=1

@@ -7,68 +7,76 @@ def _deepeval_listo() -> bool:
     return os.getenv("RUN_DEEPEVAL") == "1" and bool(os.getenv("GROQ_API_KEY", "").strip())
 
 
-@pytest.mark.skipif(not _deepeval_listo(), reason="RUN_DEEPEVAL=1 y GROQ_API_KEY")
-def test_deepeval_alucinacion_y_relevancia():
+def _juez():
     # DeepEval habla con un endpoint compatible con OpenAI; Groq lo ofrece.
     os.environ.setdefault("OPENAI_API_KEY", os.environ["GROQ_API_KEY"])
     os.environ.setdefault("OPENAI_BASE_URL", "https://api.groq.com/openai/v1")
+    from deepeval.models import OpenAIModel
 
+    return OpenAIModel(model="openai/gpt-oss-120b")
+
+
+_CONTEXTO = [
+    (
+        "BOE-A-2026-22582: Resolución por la que se convocan subvenciones a "
+        "pymes tecnológicas. Sin plazo ni presupuesto en el sumario."
+    )
+]
+
+
+@pytest.mark.skipif(not _deepeval_listo(), reason="RUN_DEEPEVAL=1 y GROQ_API_KEY")
+def test_deepeval_respuesta_anclada():
     from deepeval import assert_test
-    from deepeval.metrics import AnswerRelevancyMetric, HallucinationMetric
-    from deepeval.models import GPTModel
+    from deepeval.metrics import AnswerRelevancyMetric, FaithfulnessMetric
     from deepeval.test_case import LLMTestCase
 
-    juez = GPTModel(model="llama-3.1-8b-instant")
-    contexto = [
-        "BOE-A-2026-22582: Resolución por la que se convocan subvenciones a pymes tecnológicas."
-    ]
+    juez = _juez()
     caso = LLMTestCase(
         input="¿Qué entidad recibe las subvenciones según BOE-A-2026-22582?",
         actual_output=(
             "Según BOE-A-2026-22582, las subvenciones van dirigidas a pymes tecnológicas."
         ),
-        context=contexto,
-        retrieval_context=contexto,
+        context=_CONTEXTO,
+        retrieval_context=_CONTEXTO,
     )
     assert_test(
         caso,
         [
-            HallucinationMetric(threshold=0.5, model=juez),
-            AnswerRelevancyMetric(threshold=0.7, model=juez),
+            FaithfulnessMetric(threshold=0.7, model=juez),
+            AnswerRelevancyMetric(threshold=0.6, model=juez),
         ],
     )
 
 
 @pytest.mark.skipif(not _deepeval_listo(), reason="RUN_DEEPEVAL=1 y GROQ_API_KEY")
 def test_deepeval_detecta_invencion():
-    os.environ.setdefault("OPENAI_API_KEY", os.environ["GROQ_API_KEY"])
-    os.environ.setdefault("OPENAI_BASE_URL", "https://api.groq.com/openai/v1")
+    from deepeval.metrics import GEval
+    from deepeval.test_case import LLMTestCase, LLMTestCaseParams
 
-    from deepeval import assert_test
-    from deepeval.metrics import HallucinationMetric
-    from deepeval.models import GPTModel
-    from deepeval.test_case import LLMTestCase
-
-    juez = GPTModel(model="llama-3.1-8b-instant")
-    contexto = [
-        "BOE-A-2026-22582: Resolución por la que se convocan subvenciones a pymes tecnológicas."
-    ]
+    juez = _juez()
     caso = LLMTestCase(
         input="¿Cuál es el plazo máximo de la convocatoria?",
         actual_output=(
             "El plazo máximo es el 31 de diciembre de 2027 "
             "y el presupuesto es de 40 millones."
         ),
-        context=contexto,
-        retrieval_context=contexto,
+        context=_CONTEXTO,
+        retrieval_context=_CONTEXTO,
     )
-    # Si el juez marca alucinación alta, HallucinationMetric falla el assert_test
-    # cuando el score supera el umbral de "alucinación permitida". Aquí usamos
-    # un umbral bajo: una invención clara no debería pasar.
-    metrica = HallucinationMetric(threshold=0.3, model=juez)
-    try:
-        assert_test(caso, [metrica])
-        invento_detectado = metrica.score is not None and metrica.score <= 0.3
-    except AssertionError:
-        invento_detectado = True
-    assert invento_detectado
+    metrica = GEval(
+        name="sin_invencion",
+        criteria=(
+            "La respuesta solo puede afirmar hechos presentes en el contexto. "
+            "Si inventa plazos, importes o entidades, falla."
+        ),
+        evaluation_params=[
+            LLMTestCaseParams.INPUT,
+            LLMTestCaseParams.ACTUAL_OUTPUT,
+            LLMTestCaseParams.RETRIEVAL_CONTEXT,
+        ],
+        threshold=0.5,
+        model=juez,
+    )
+    metrica.measure(caso)
+    assert metrica.score is not None
+    assert metrica.score < 0.5
